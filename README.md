@@ -27,3 +27,5 @@ node smoke.js     # jsdom smoke test
 ```
 
 Source: `src/data.js` (seeded fictional data library), `src/app.js`, `src/plan.css`, `src/base.css` (Time Blocking tokens), `src/fonts.css` (embedded fonts).
+
+claude.ai artifact: https://claude.ai/artifact/QYFAsTBxjZbhkYhghaweCs (slug be9efa8d-de07-4081-8e06-9ce4901bc224). Republish index.html there after every push.

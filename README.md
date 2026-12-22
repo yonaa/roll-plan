@@ -1,0 +1,29 @@
+# RollPlan
+
+Clickable demo of a production planner for a roll-cover workshop (paper-machine rolls), in the Time Blocking style: dark and light, teal outline buttons, Libre Franklin and Tomorrow.
+
+**Demo data.** Sagara Roll Works, its customers, people, machines, rolls and every number are fictional.
+
+Live: https://yonaa.github.io/roll-plan/
+
+## Pages
+
+| Tab | What it does |
+| --- | --- |
+| Production plan | Work orders by day (month, 2 weeks, week). Blocks per step, coloured by process group with a key. Done, in progress and delayed steps are marked; a dashed line shows the promised finish. Tap a block to open the work order and move a step (later steps follow, reason logged). |
+| Machines | Rolls on each machine per day against its capacity; over-capacity days in red. Machines that are down are listed on top. |
+| Maintenance | Machine issues: report, start repair, resolve with note and downtime. |
+| Finish dates | Promised against forecast finish, date-range filter, ready to ship, mark selected as delivered, copy as CSV. |
+| Rolls | Where every roll is now: in the workshop, on hold, ready, arriving, delivered. |
+| KPI report | Seven figures computed from the data (lead time, planning accuracy, plan changes, rolls in the workshop, finished work orders, issues resolved, downtime), each with monthly bars and the records behind it. |
+
+Every work order, customer, roll and machine name opens its details. Changes are kept in this browser; "Reset demo data" in the account menu starts over.
+
+## Build and test
+
+```sh
+./build.sh        # src/* -> index.html (single file)
+node smoke.js     # jsdom smoke test
+```
+
+Source: `src/data.js` (seeded fictional data library), `src/app.js`, `src/plan.css`, `src/base.css` (Time Blocking tokens), `src/fonts.css` (embedded fonts).

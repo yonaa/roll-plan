@@ -72,13 +72,13 @@ const csv = rows => rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? '"' + St
 /* ---------- shell ---------- */
 const NAV = [['plan', 'Production plan'], ['machines', 'Machines'], ['maint', 'Maintenance'], ['finish', 'Finish dates'], ['rolls', 'Rolls'], ['kpi', 'KPI report']];
 const route = () => location.hash.slice(1) || 'plan';
-const shell = () => {
+const shell = () => { applyDens();
   const u = me(), r = route(), last = S.log[0];
   $('#top').innerHTML = `<a class="logo" href="#plan" style="text-decoration:none" aria-label="Sagara RollPlan, production plan"><b></b>RollPlan <small>Sagara Roll Works</small></a>
   <span class="sp"></span><span class="s muted dsk">Today <b class="num strong">${fmtD(T0, 1)}</b>${last ? ` · last change ${new Date(last.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} by ${esc(last.by.split(' ')[0])}` : ''}</span>
   <div class="ddw"><button class="dd" data-pop="me" aria-haspopup="true" aria-expanded="${pop === 'me'}" aria-label="Account and theme"><span class="av" style="--c:${u.c}">${u.n.split(' ').map(x => x[0]).join('')}</span><span class="dsk">${esc(u.n.split(' ')[0])}</span> ${CHEV}</button>${pop === 'me' ? `<div class="pop" role="menu">
     <div style="padding:8px 12px"><div class="strong">${esc(u.n)}</div><div class="s muted">${esc(u.role)}</div></div>
-    <div class="over" style="padding:6px 12px">Theme</div>${[['', 'System'], ['dark', 'Dark'], ['light', 'Light']].map(([k, l]) => `<button role="menuitemradio" aria-checked="${S.theme === k}" data-theme="${k}">${l}</button>`).join('')}
+    ${densMenu()}<div class="over" style="padding:6px 12px">Theme</div>${[['', 'System'], ['dark', 'Dark'], ['light', 'Light']].map(([k, l]) => `<button role="menuitemradio" aria-checked="${S.theme === k}" data-theme="${k}">${l}</button>`).join('')}
     <div class="over" style="padding:6px 12px">Demo</div><button role="menuitem" data-act="signout">Switch account</button><button role="menuitem" data-act="reset">Reset demo data<small>Undo stays available for 6 seconds</small></button></div>` : ''}</div>
   <nav class="tabs" id="nav" aria-label="Main" style="flex-basis:100%;border:0;margin:0 -6px">${NAV.map(([h, l]) => `<a href="#${h}" class="${r.split('-')[0] === h ? 'on' : ''}" ${r.split('-')[0] === h ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 };

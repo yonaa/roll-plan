@@ -88,6 +88,7 @@ $('#dlg input[name=t]').value = 'Belt slipping'; $('#dlg select[name=sev]').valu
 ok(/Belt slipping/.test(txt()) && $$('tbody tr').length === n0 + 1, 'issue reported');
 const row = [...$$('tbody tr')].find(r => /Belt slipping/.test(r.textContent)); await click(row.querySelector('[data-iss]'));
 const sub = v => { const b = $(`#dlg button[value="${v}"]`); $('#dlg form').dispatchEvent(Object.assign(new w.Event('submit', { cancelable: true }), { submitter: b })); };
+ok($$('#dlg [data-wo]').length > 0, 'a machine issue lists the work orders it touches');
 sub('progress'); await sleep(); ok(/in repair/.test($('#toast').textContent), 'repair started');
 await click([...$$('tbody [data-iss]')].find(b => /Belt/.test(b.textContent))); $('#dlg input[name=down]').value = '5'; sub('resolved'); await sleep();
 await click($('[data-pop="iss"]')); await click($('[data-chip="issF"][data-v="resolved"]')); ok(/Belt slipping/.test(txt()), 'issue resolved');

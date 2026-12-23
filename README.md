@@ -1,6 +1,6 @@
 # RollPlan
 
-Clickable demo of a production planner for a roll-cover workshop (paper-machine rolls), in the Time Blocking style: dark and light, teal outline buttons, Libre Franklin and Tomorrow.
+Clickable demo of a production planner for a roll-cover workshop (paper-machine rolls), in the Time Blocking style: dark and light, teal outline buttons, Libre Franklin.
 
 **Demo data.** Sagara Roll Works, its customers, people, machines, rolls and every number are fictional.
 

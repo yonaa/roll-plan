@@ -12,12 +12,12 @@ Demo: https://yonaa.github.io/roll-plan/demo/
 
 | Tab | What it does |
 | --- | --- |
-| Production plan | Work orders by day (month, 2 weeks, week). Blocks per step, coloured by process group with a key. Done, in progress and delayed steps are marked; a dashed line shows the promised finish. Tap a block to open the work order and move a step (later steps follow, reason logged). |
-| Machines | Rolls on each machine per day against its capacity; over-capacity days in red. Machines that are down are listed on top. |
-| Maintenance | Machine issues: report, start repair, resolve with note and downtime. |
+| Production plan | Work orders by day (month, 2 weeks, week). Blocks per step, coloured by process group with a key. Done, in progress and delayed steps are marked; a dashed line shows the promised finish. Tap a block to open the work order and move a step (later steps follow, reason logged), or drag it with a mouse and choose Save or Discard. Add process puts an extra step in a work order. The colour key is under Information. |
+| Machines | Rolls on each machine per day against its capacity; over-capacity days in red with the count, for example 3 of 2. Machines that are down are listed above the grid. |
+| Maintenance | Board with machines across and open issues as cards; View all details opens the full table. Report, start repair, resolve with note and downtime. |
 | Finish dates | Promised against forecast finish, date-range filter, ready to ship, mark selected as delivered, copy as CSV. |
 | Rolls | Where every roll is now: in the workshop, on hold, ready, arriving, delivered. |
-| KPI report | Seven figures computed from the data (lead time, planning accuracy, plan changes, rolls in the workshop, finished work orders, issues resolved, downtime), each with monthly bars and the records behind it. |
+| KPI report | Eight figures computed from the data (lead time, planning accuracy, average delay, plan changes, rolls in the workshop, finished work orders, issues resolved, downtime). Each opens monthly bars and the records behind it. |
 
 Every work order, customer, roll and machine name opens its details. Changes are kept in this browser; "Reset demo data" in the account menu starts over.
 

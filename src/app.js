@@ -11,9 +11,10 @@ const dEnd = o => addD(o.s, o.d - 1);
 
 /* ---------- state: a working copy of the data library, kept in this browser ---------- */
 const KEY = 'sagara-rollplan-v1';
-const fresh = () => ({ v: 1, user: null, theme: '', grain: 'month', anchor: T0, f: { q: '', st: 'active', cust: '' }, w: JSON.parse(JSON.stringify(WOS)), iss: JSON.parse(JSON.stringify(ISSUES)), log: [], fin: { q: '', from: '', to: '', ready: false }, rollF: 'work', issF: 'active', per: '6m' });
+const fresh = () => ({ v: 1, user: null, theme: '', grain: 'month', anchor: T0, f: { q: '', st: 'active', cust: '', mach: '' }, mf: { q: '', st: 'all', cust: '', mach: '' }, pend: [], w: JSON.parse(JSON.stringify(WOS)), iss: JSON.parse(JSON.stringify(ISSUES)), log: [], fin: { q: '', from: '', to: '', ready: false }, rollF: 'work', issF: 'active', per: '6m' });
 let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
 if (!(S && S.v === 1 && Array.isArray(S.w) && Array.isArray(S.iss) && S.f && S.fin)) S = fresh();
+S.mf ||= fresh().mf; S.pend ||= []; // saved before these existed
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
 let pop = null, undoSnap = null;
 const me = () => USERS.find(u => u.id === S.user);
@@ -66,21 +67,27 @@ const closeX = '<button type="button" class="ghost" data-x aria-label="Close" st
 const dlgBtns = (ok, cls = '') => `<div class="row wrap"><button class="btn ${cls}">${esc(ok)}</button><button type="button" class="btn q" data-x>Cancel</button></div>`;
 const applyTheme = () => { const a = document.documentElement.dataset.theme, th = S.theme || a || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); document.body.classList.toggle('light', th === 'light'); };
 const demo = '<p class="demo">Demo data. Sagara Roll Works, its customers, people, machines, rolls and numbers are all fictional.</p>';
-const copyBtn = (k, l = 'Copy as CSV') => `<button class="btn q sm" data-copy="${k}">${l}</button>`;
+const copyBtn = k => `<button class="btn q" data-copy="${k}" title="Copy as CSV for a spreadsheet">Export</button>`;
 const csv = rows => rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(',')).join('\n');
 
-/* ---------- shell ---------- */
-const NAV = [['plan', 'Production plan'], ['machines', 'Machines'], ['maint', 'Maintenance'], ['finish', 'Finish dates'], ['rolls', 'Rolls'], ['kpi', 'KPI report']];
+/* ---------- shell: title lines, folder tabs, one panel that fills the window ---------- */
+const NAV = [['plan', 'Production plan', 'Production plan'], ['machines', 'Machines', 'Machines'], ['maint', 'Maintenance', 'Maintenance job orders'], ['finish', 'Finish dates', 'Planned finish dates'], ['rolls', 'Rolls', 'Rolls information'], ['kpi', 'KPI report', 'KPI report']];
 const route = () => location.hash.slice(1) || 'plan';
+const tab = () => NAV.find(([h]) => h === route().split('-')[0]) || NAV[0];
+const XP = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>';
+let full = false;
+const panel = (inner, cls = '') => `<section class="panel ${cls}" aria-label="${tab()[1]}"><button class="ghost xp" data-act="expand" aria-pressed="${full}" aria-label="Full screen" title="Full screen">${XP}</button>${inner}</section>${demo}`;
+const bar = (left, right, cls = '') => `<div class="tbar ${cls}"><div class="tb-l">${left}</div><div class="tb-r">${right}</div></div>`;
 const shell = () => { applyDens();
-  const u = me(), r = route(), last = S.log[0];
-  $('#top').innerHTML = `<a class="logo" href="#plan" style="text-decoration:none" aria-label="Sagara RollPlan, production plan"><b></b>RollPlan <small>Sagara Roll Works</small></a>
-  <span class="sp"></span><span class="s muted dsk">Today <b class="num strong">${fmtD(T0, 1)}</b>${last ? ` · last change ${new Date(last.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} by ${esc(last.by.split(' ')[0])}` : ''}</span>
+  const u = me(), [on, , title] = tab(), last = S.log[0];
+  $('#top').innerHTML = `<div class="hd1"><div class="grow"><h1>${title}</h1><p class="when">${new Date(T0 + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+    <p class="meta">${last ? `<span>Last change <b>${new Date(last.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</b> by <b>${esc(last.by.split(' ')[0])}</b></span>` : ''}<span>Signed in as <b>${esc(u.n)}</b></span><button class="link" data-act="signout">Switch account</button></p></div>
+  <a class="logo" href="#plan" aria-label="Sagara RollPlan, production plan"><b></b><span class="dsk">RollPlan <small>Sagara Roll Works</small></span></a>
   <div class="ddw"><button class="dd" data-pop="me" aria-haspopup="true" aria-expanded="${pop === 'me'}" aria-label="Account and theme"><span class="av" style="--c:${u.c}">${u.n.split(' ').map(x => x[0]).join('')}</span><span class="dsk">${esc(u.n.split(' ')[0])}</span> ${CHEV}</button>${pop === 'me' ? `<div class="pop" role="menu">
     <div style="padding:8px 12px"><div class="strong">${esc(u.n)}</div><div class="s muted">${esc(u.role)}</div></div>
     ${densMenu()}<div class="over" style="padding:6px 12px">Theme</div>${[['', 'System'], ['dark', 'Dark'], ['light', 'Light']].map(([k, l]) => `<button role="menuitemradio" aria-checked="${S.theme === k}" data-theme="${k}">${l}</button>`).join('')}
-    <div class="over" style="padding:6px 12px">Demo</div><button role="menuitem" data-act="signout">Switch account</button><button role="menuitem" data-act="reset">Reset demo data<small>Undo stays available for 6 seconds</small></button></div>` : ''}</div>
-  <nav class="tabs" id="nav" aria-label="Main" style="flex-basis:100%;border:0;margin:0 -6px">${NAV.map(([h, l]) => `<a href="#${h}" class="${r.split('-')[0] === h ? 'on' : ''}" ${r.split('-')[0] === h ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
+    <div class="over" style="padding:6px 12px">Demo</div><button role="menuitem" data-act="signout">Switch account</button><button role="menuitem" data-act="reset">Reset demo data<small>Undo stays available for 6 seconds</small></button></div>` : ''}</div></div>
+  <nav id="nav" aria-label="Main">${NAV.map(([h, l]) => `<a href="#${h}" ${on === h ? 'class="on" aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 };
 const signin = () => `<div class="card signin"><div class="logo"><b></b>RollPlan <small>Sagara Roll Works</small></div><h1 style="font-size:26px">Sign in</h1><p class="muted">Production planning for the roll-cover workshop. Pick a demo account; no password needed.</p>
   <div class="col">${USERS.map(u => `<button class="acct" data-signin="${u.id}"><span class="av lg" style="--c:${u.c}">${u.n.split(' ').map(x => x[0]).join('')}</span><span class="col" style="gap:2px;align-items:flex-start"><b class="strong">${esc(u.n)}</b><span class="s muted">${esc(u.role)}</span></span>${R}</button>`).join('')}</div>${demo}</div>`;
@@ -93,83 +100,99 @@ const windowDays = () => {
   const st = mon(a); return Array.from({ length: g === '2w' ? 14 : 7 }, (_, i) => addD(st, i));
 };
 const winTitle = ds => S.grain === 'month' ? new Date(ds[0] + 'T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : `${fmtD(ds[0])} – ${fmtD(ds.at(-1), 1)}`;
-const winCtl = ds => `<div class="row wrap" style="gap:8px"><div class="row" style="gap:2px"><button class="ghost" data-shiftwin="-1" aria-label="Previous">${L}</button><h2 class="num" style="font-size:18px;min-width:9.5em;text-align:center">${winTitle(ds)}</h2><button class="ghost" data-shiftwin="1" aria-label="Next">${R}</button></div>
-  <button class="btn q sm" data-act="today">Today</button><div class="sg" role="group" aria-label="Time span">${[['month', 'Month'], ['2w', '2 weeks'], ['week', 'Week']].map(([k, l]) => `<button aria-pressed="${S.grain === k}" data-grain="${k}">${l}</button>`).join('')}</div></div>`;
-const dayHead = ds => ds.map(d => { const we = [0, 6].includes(new Date(d + 'T00:00:00').getDay()); return `<div class="dh ${we ? 'we' : ''} ${d === T0 ? 'td' : ''}"><span>${wd(d).slice(0, 2)}</span><b class="num">${+d.slice(8)}</b></div>`; }).join('');
-const bgCells = ds => ds.map((d, i) => `<i class="${[0, 6].includes(new Date(d + 'T00:00:00').getDay()) ? 'we' : ''} ${d === T0 ? 'td' : ''}" style="grid-column:${i + 1}"></i>`).join('');
+const winCtl = (ds, info) => `<div class="when-row"><p class="s muted">${info}</p><div class="row" style="gap:2px"><button class="ghost" data-shiftwin="-1" aria-label="Previous">${L}</button><h2 class="num">${winTitle(ds)}</h2><button class="ghost" data-shiftwin="1" aria-label="Next">${R}</button></div><button class="btn q sm" data-act="today">Today</button></div>`;
+const isWe = d => [0, 6].includes(new Date(d + 'T00:00:00').getDay());
+const dayCls = d => `${isWe(d) ? 'we' : ''} ${d === T0 ? 'td' : ''}`;
+const dayHead = ds => ds.map(d => `<div class="dh ${dayCls(d)}"><span>${wd(d)}</span><b class="num">${+d.slice(8)}</b></div>`).join('');
+const bgCells = ds => ds.map((d, i) => `<i class="${dayCls(d)}" style="grid-column:${i + 1}"></i>`).join('');
+// The last row is empty and stretches, so day columns always reach the bottom of the panel.
+const grid = (ds, head, rows) => `<div class="scroll gscroll" tabindex="0" role="region" aria-label="${head} by day"><div class="gg" style="--n:${ds.length};grid-template-rows:auto repeat(${rows.length},auto) 1fr"><div class="gl hd">${head}</div><div class="gt hd">${dayHead(ds)}</div>${rows.join('')}<div class="gf"></div><div class="gt fill">${bgCells(ds)}</div></div></div>`;
+
+/* ---------- toolbar shared by plan and machines ---------- */
+const JOBF = { active: 'In workshop', late: 'Late', hold: 'On hold', ready: 'Ready to ship', all: 'All' };
+const F = () => tab()[0] === 'machines' ? S.mf : S.f; // each page keeps its own filters
+const inSt = (w, k) => k === 'all' || woSt(w)[0] === k || (k === 'active' && ['ontrack', 'late', 'hold'].includes(woSt(w)[0]));
+const filtered = f => { const q = f.q.trim().toLowerCase(); return S.w.filter(w => (!q || (w.id + ' ' + CUST(w.cust).n + ' ' + w.roll).toLowerCase().includes(q)) && (!f.cust || w.cust === f.cust) && inSt(w, f.st)); };
+const radio = (on, data, l, sub) => `<button type="button" role="menuitemradio" aria-checked="${on}" ${data}>${esc(l)}${sub != null ? `<small>${esc(sub)}</small>` : ''}</button>`;
+const over = t => `<div class="over" style="padding:6px 12px">${t}</div>`;
+const planBar = k => {
+  if (S.pend.length) return bar(`<button class="btn q" data-act="discard">Discard</button><button class="btn" data-act="savepend">Save</button><span class="s" role="status">${S.pend.length} ${S.pend.length > 1 ? 'moves' : 'move'} not saved yet</span>`, '');
+  const f = F(), wos = n => n + ' work order' + (n === 1 ? '' : 's');
+  const job = over('Status') + Object.entries(JOBF).map(([v, l]) => radio(f.st === v, `data-chip="st" data-v="${v}"`, l, wos(S.w.filter(w => inSt(w, v)).length))).join('') + over('Customer') + radio(!f.cust, 'data-fcust=""', 'All customers') + CUSTOMERS.map(c => radio(f.cust === c.id, `data-fcust="${c.id}"`, c.n, wos(S.w.filter(w => w.cust === c.id).length))).join('');
+  const mach = radio(!f.mach, 'data-fmach=""', 'All machines') + MACHINES.map(m => radio(f.mach === m.id, `data-fmach="${m.id}"`, m.n, PROCS[m.p].n)).join('');
+  const jl = [f.st !== 'all' && JOBF[f.st], f.cust && CUST(f.cust).n].filter(Boolean).join(' · ') || 'all', gr = { month: 'Month', '2w': '2 weeks', week: 'Week' };
+  return bar(`${k === 'plan' ? '<button class="btn" data-act="addstep">Add process</button>' : ''}<button class="btn" data-act="info">Information</button>`,
+    `<input class="search" type="search" aria-label="Search work orders" placeholder="WO, customer or roll" value="${esc(f.q)}" data-in="fq">${ddw('job', `<span class="ell">Job: ${esc(jl)}</span>`, job, 'Job filter: ' + jl)}${ddw('mach', `<span class="ell">Machine: ${f.mach ? esc(MACH(f.mach).n) : 'all'}</span>`, mach, 'Machine filter: ' + (f.mach ? MACH(f.mach).n : 'all'))}${ddw('grain', gr[S.grain], Object.entries(gr).map(([g, l]) => radio(S.grain === g, `data-grain="${g}"`, l)).join(''), 'Period: ' + gr[S.grain])}${copyBtn(k)}`);
+};
+const mark = (cls, t) => `<span class="lg"><i class="blk ${cls}"></i>${t}</span>`;
+const infoDlg = () => { const pl = tab()[0] === 'plan';
+  dlg(`<div class="head"><h2>Information</h2>${closeX}</div>
+  <h3>${pl ? 'Process colours and codes' : 'Machine colours by process group'}</h3><div class="legend">${Object.entries(GROUPS).map(([g, [n, c]]) => `<div class="lg"><i class="blk g-${c}"></i><b>${esc(n)}</b> <span class="muted">${Object.entries(PROCS).filter(([, p]) => p.g === g).map(([k, p]) => `<abbr title="${esc(p.n)}">${k}</abbr> ${esc(p.n.toLowerCase())}`).join(', ')}</span></div>`).join('')}</div>
+  <h3>Marks</h3><div class="legend">${pl ? mark('g-blue done', 'Done') + mark('g-blue now', 'In progress') + mark('g-blue slip', 'Moved by a delay') + mark('g-blue pend', 'Moved, not saved yet') + mark('duek', 'Finish date promised to the customer') : mark('ld1', 'Rolls that day, within capacity') + mark('ld2', 'Over capacity, for example 3 of 2')}${mark('td', 'Today')}</div>
+  <p class="s muted">${pl ? 'Tap a block to open the work order and move a step. With a mouse you can also drag a block to another day; later steps move with it. Then choose Save or Discard. The first column is tinted by the state written in it.' : 'Tap a number to see which rolls are on that machine that day.'}</p>
+  <div class="row wrap"><button type="button" class="btn q" data-x>Close</button></div>`); };
 
 /* ---------- page: production plan ---------- */
-const filtered = () => {
-  const f = S.f, q = f.q.trim().toLowerCase();
-  return S.w.filter(w => (!q || (w.id + ' ' + CUST(w.cust).n + ' ' + w.roll).toLowerCase().includes(q)) && (!f.cust || w.cust === f.cust) && (f.st === 'all' || woSt(w)[0] === f.st || (f.st === 'active' && ['ontrack', 'late', 'hold'].includes(woSt(w)[0]))));
-};
-const legend = () => `<details class="key" ${innerWidth >= 700 ? 'open' : ''}><summary class="s strong">Colour key ${CHEV}</summary><div class="legend">${Object.entries(GROUPS).map(([g, [n, c]]) => `<span class="lg"><i class="blk g-${c}"></i><b>${esc(n)}</b> <span class="muted">${Object.entries(PROCS).filter(([, p]) => p.g === g).map(([k, p]) => `<abbr title="${esc(p.n)}">${k}</abbr> ${esc(p.n.toLowerCase())}`).join(', ')}</span></span>`).join('')}
-  <span class="lg"><i class="blk g-blue done"></i>Done</span><span class="lg"><i class="blk g-blue slip"></i>Moved by a delay</span><span class="lg"><i class="blk td"></i>Today</span></div></details>`;
+const planRows = (a, b) => filtered(S.f).filter(w => w.ops[0].s <= b && finishOf(w) >= a && (!S.f.mach || w.ops.some(o => o.m === S.f.mach && o.s <= b && dEnd(o) >= a)));
 const plan = () => {
-  const ds = windowDays(), a = ds[0], b = ds.at(-1), rows = filtered().filter(w => w.ops[0].s <= b && finishOf(w) >= a), n = ds.length;
-  const cnt = k => S.w.filter(w => k === 'all' || woSt(w)[0] === k || (k === 'active' && ['ontrack', 'late', 'hold'].includes(woSt(w)[0]))).length;
-  const custItems = `<button role="menuitemradio" aria-checked="${!S.f.cust}" data-fcust="">All customers</button>` + CUSTOMERS.map(c => `<button role="menuitemradio" aria-checked="${S.f.cust === c.id}" data-fcust="${c.id}">${esc(c.n)}<small>${S.w.filter(w => w.cust === c.id).length} work orders</small></button>`).join('');
+  const ds = windowDays(), a = ds[0], b = ds.at(-1), rows = planRows(a, b), n = ds.length;
   const row = w => {
     const blocks = w.ops.map((o, i) => {
       const s = Math.max(0, dTo(o.s) - dTo(a)), e = Math.min(n - 1, dTo(dEnd(o)) - dTo(a)); if (e < 0 || s > n - 1) return '';
-      const p = PROCS[o.p], c = GROUPS[p.g][1], st = opSt(w, i), moved = w.slip && i >= w.slip.k;
-      return `<button class="op g-${c} ${st === 'done' ? 'done' : ''} ${moved ? 'slip' : ''} ${st === 'progress' ? 'now' : ''}" style="grid-column:${s + 1}/span ${e - s + 1}" data-op="${w.id}:${i}" title="${esc(p.n)} · ${esc(MACH(o.m).n)} · ${fmtD(o.s)}–${fmtD(dEnd(o))}" aria-label="${w.id} ${esc(p.n)}, ${fmtD(o.s)} to ${fmtD(dEnd(o))}, ${st}">${o.p}</button>`;
+      const p = PROCS[o.p], c = GROUPS[p.g][1], st = opSt(w, i), moved = w.slip && i >= w.slip.k, pd = S.pend.some(x => x.id === w.id && i >= x.i);
+      return `<button class="op g-${c} ${st === 'done' ? 'done' : ''} ${moved ? 'slip' : ''} ${st === 'progress' ? 'now' : ''} ${pd ? 'pend' : ''}" style="grid-column:${s + 1}/span ${e - s + 1}" data-op="${w.id}:${i}" title="${esc(p.n)} · ${esc(MACH(o.m).n)} · ${fmtD(o.s)}–${fmtD(dEnd(o))}" aria-label="${w.id} ${esc(p.n)}, ${fmtD(o.s)} to ${fmtD(dEnd(o))}, ${st}${pd ? ', not saved' : ''}"><b>${o.p}</b>${S.grain === 'month' ? '' : `<span class="ell dsk">${esc(S.grain === 'week' ? p.n : MACH(o.m).n)}</span>`}</button>`;
     }).join('');
-    const pl = dTo(w.planned) - dTo(a);
-    return `<div class="gl"><span class="row" style="gap:6px">${lkWO(w.id)}${w.prio ? '<span class="pr" title="Priority">P</span>' : ''}</span><span class="s muted ell">${esc(CUST(w.cust).n)}</span></div>
-      <div class="gt" style="--n:${n}">${bgCells(ds)}${pl >= 0 && pl < n ? `<span class="due" style="grid-column:${pl + 1}" title="Promised finish ${fmtD(w.planned)}"></span>` : ''}${blocks}</div>`;
+    const pl = dTo(w.planned) - dTo(a), [, t, c] = woSt(w);
+    return `<div class="gl t-${c}"><span class="row" style="gap:6px">${lkWO(w.id)}${w.prio ? '<span class="pr" title="Priority">P</span>' : ''}</span><span class="ell">${esc(CUST(w.cust).n)}</span><span class="ell">${esc(t)}</span></div>
+      <div class="gt">${bgCells(ds)}${pl >= 0 && pl < n ? `<span class="due" style="grid-column:${pl + 1}" title="Promised finish ${fmtD(w.planned)}"></span>` : ''}${blocks}</div>`;
   };
-  return `<div class="title"><div><h1>Production plan</h1><p class="muted">${S.w.filter(w => ['ontrack', 'late', 'hold'].includes(woSt(w)[0])).length} rolls in the workshop · ${S.w.filter(w => woSt(w)[0] === 'late').length} running late</p></div>${winCtl(ds)}</div>
-  <div class="row wrap" style="justify-content:space-between">${chips('st', S.f.st, [['active', 'In workshop', cnt('active')], ['late', 'Late', cnt('late')], ['hold', 'On hold', cnt('hold')], ['ready', 'Ready to ship', cnt('ready')], ['all', 'All', cnt('all')]])}
-    <div class="row wrap"><input class="search" type="search" aria-label="Search work orders" placeholder="WO, customer or roll" value="${esc(S.f.q)}" data-in="fq">${ddw('cust', S.f.cust ? esc(CUST(S.f.cust).n) : 'Customer', custItems, 'Filter by customer')}</div></div>
-  ${legend()}
-  <section class="card gantt" aria-label="Plan grid">${rows.length ? `<div class="scroll"><div class="gg" style="--n:${n}"><div class="gl hd"><span class="over">Work order</span></div><div class="gt hd" style="--n:${n}">${dayHead(ds)}</div>${rows.map(row).join('')}</div></div>
-    <p class="s muted">Tap a block to see the step and move it. The thin line marks the finish date promised to the customer.</p>` : `<div class="empty"><p class="strong">No work orders in this period match the filters.</p><button class="btn sm" data-act="clearf">Clear filters</button></div>`}</section>${demo}`;
+  const cnt = k => S.w.filter(w => inSt(w, k)).length;
+  return panel(planBar('plan') + winCtl(ds, `${cnt('active')} rolls in the workshop · ${cnt('late')} running late`) + (rows.length ? grid(ds, 'Work order', rows.map(row)) : '<div class="empty"><p class="strong">No work orders in this period match the filters.</p><button class="btn sm" data-act="clearf">Clear filters</button></div>'), 'gantt');
 };
 
 /* ---------- page: machines ---------- */
+const loadOn = (m, d) => S.w.filter(w => !w.hold).flatMap(w => w.ops.map((o, i) => ({ w, o, i }))).filter(x => x.o.m === m.id && x.o.s <= d && dEnd(x.o) >= d);
+const machRows = () => Object.keys(PROCS).flatMap(p => MACHINES.filter(m => m.p === p && (!S.mf.mach || S.mf.mach === m.id)));
 const machines = () => {
-  const ds = windowDays(), n = ds.length, load = (m, d) => S.w.filter(w => !w.hold).flatMap(w => w.ops.map((o, i) => ({ w, o, i }))).filter(x => x.o.m === m.id && x.o.s <= d && dEnd(x.o) >= d);
-  const down = MACHINES.filter(m => machDown(m.id));
-  const rows = Object.keys(PROCS).map(p => MACHINES.filter(m => m.p === p).map(m => `<div class="gl"><span>${lkM(m.id)}</span><span class="s muted">${machDown(m.id) ? '<span class="d-t strong">Down</span> · ' : ''}${esc(PROCS[p].n)} · ${m.cap} at a time</span></div>
-    <div class="gt" style="--n:${n}">${bgCells(ds)}${ds.map((d, i) => { const k = load(m, d).length; return k ? `<button class="ld ${k > m.cap ? 'over' : ''}" style="grid-column:${i + 1}" data-cell="${m.id}:${d}" aria-label="${esc(m.n)} ${fmtD(d)}: ${k} rolls${k > m.cap ? ', over capacity' : ''}">${k}</button>` : ''; }).join('')}</div>`).join('')).join('');
-  const over = MACHINES.reduce((t, m) => t + ds.filter(d => load(m, d).length > m.cap).length, 0);
-  return `<div class="title"><div><h1>Machines</h1><p class="muted">Rolls on each machine per day. ${over ? `<b class="d-t">${over} machine-days over capacity</b> in this period.` : 'No machine is over capacity in this period.'}</p></div>${winCtl(ds)}</div>
-  ${down.length ? `<div class="note d"><span><b>Down now:</b> ${down.map(m => lkM(m.id)).join(', ')}. Work planned on ${down.length > 1 ? 'them' : 'it'} will slip unless it is moved.</span></div>` : ''}
-  <div class="legend"><span class="lg"><i class="blk ld1"></i>Within capacity</span><span class="lg"><i class="blk ld2"></i>Over capacity</span><span class="lg"><i class="blk td"></i>Today</span></div>
-  <section class="card gantt"><div class="scroll"><div class="gg" style="--n:${n}"><div class="gl hd"><span class="over">Machine</span></div><div class="gt hd" style="--n:${n}">${dayHead(ds)}</div>${rows}</div></div><p class="s muted">Tap a number to see which rolls are on that machine that day.</p></section>${demo}`;
+  const ds = windowDays(), hit = new Set(filtered(S.mf)), down = MACHINES.filter(m => machDown(m.id)); let overN = 0;
+  const rows = machRows().map(m => `<div class="gl t-${GROUPS[PROCS[m.p].g][1]}">${lkM(m.id)}<span class="ell">${esc(PROCS[m.p].n)}</span><span class="ell">${machDown(m.id) ? '<b class="d-t">Down</b> · ' : ''}${m.cap} at a time</span></div>
+    <div class="gt">${bgCells(ds)}${ds.map((d, i) => { const all = loadOn(m, d), k = all.filter(x => hit.has(x.w)).length, ov = all.length > m.cap; if (ov) overN++; const part = k < all.length ? ` (${all.length} in total)` : ''; return k ? `<button class="ld ${ov ? 'over' : ''}" style="grid-column:${i + 1}" data-cell="${m.id}:${d}" aria-label="${esc(m.n)} ${fmtD(d)}: ${k} rolls${part}${ov ? ', over capacity' : ''}"><b>${k}</b><span>${ov ? 'of ' + m.cap : 'WO'}</span></button>` : ''; }).join('')}</div>`);
+  return panel(planBar('mach') + winCtl(ds, `${overN ? `<b class="d-t">${overN} machine-days over capacity</b>` : 'No machine is over capacity in this period.'}${down.length ? ` · Down now: ${down.map(m => lkM(m.id)).join(', ')}` : ''}`) + grid(ds, 'Machine', rows), 'gantt');
 };
 
-/* ---------- page: maintenance ---------- */
+/* ---------- page: maintenance, board first, table behind "View all details" ---------- */
+const issSum = () => { const n = s => S.iss.filter(x => x.st === s).length, dn = MACHINES.filter(m => machDown(m.id)).length;
+  return `<span class="s muted issum">${n('open')} open · ${n('progress')} in repair · ${dn} machine${dn === 1 ? '' : 's'} down · <a class="link" href="#kpi-down">${S.iss.filter(x => dTo(x.rep) >= -30).reduce((t, x) => t + x.down, 0)} h downtime in 30 days</a></span>`; };
 const maint = () => {
-  const act = S.iss.filter(x => x.st !== 'resolved'), d30 = S.iss.filter(x => dTo(x.rep) >= -30);
-  const list = S.iss.filter(x => S.issF === 'all' || (S.issF === 'active' ? x.st !== 'resolved' : x.st === S.issF)).sort((a, b) => b.rep.localeCompare(a.rep));
-  return `<div class="title"><div><h1>Maintenance job orders</h1><p class="muted">Machine issues reported by the workshop, and their repair.</p></div><div class="row wrap">${copyBtn('iss')}<button class="btn" data-act="newiss">Report an issue</button></div></div>
-  <div class="kpis"><div class="kpi st"><span class="v">${act.filter(x => x.st === 'open').length}</span><span class="l">Open</span><span class="x">waiting for a technician</span></div><div class="kpi st"><span class="v">${act.filter(x => x.st === 'progress').length}</span><span class="l">In repair</span></div>
-    <div class="kpi st"><span class="v">${MACHINES.filter(m => machDown(m.id)).length}</span><span class="l">Machines down</span><span class="x">${MACHINES.filter(m => machDown(m.id)).map(m => esc(m.n)).join(', ') || 'none'}</span></div><a class="kpi" href="#kpi-down"><span class="v">${d30.reduce((t, x) => t + x.down, 0)}<small> h</small></span><span class="l">Downtime, 30 days</span><span class="x">see the trend</span></a></div>
-  ${chips('issF', S.issF, [['active', 'Not resolved', act.length], ['open', 'Open', act.filter(x => x.st === 'open').length], ['progress', 'In repair', act.filter(x => x.st === 'progress').length], ['resolved', 'Resolved', S.iss.length - act.length], ['all', 'All', S.iss.length]])}
-  <section class="card">${list.length ? `<table class="tbl stack"><thead><tr><th>Issue</th><th>Machine</th><th>Severity</th><th>Reported</th><th>Status</th><th>Downtime</th></tr></thead><tbody>${list.map(x => `<tr><td><button class="lk" data-iss="${x.id}">${esc(x.t)}</button><div class="s muted num">${x.id}</div></td><td>${lkM(x.m)}</td><td>${badge(...SEV[x.sev])}</td><td>${fmtD(x.rep)}<div class="s muted">${esc(x.by)}</div></td><td>${badge(...ISS_ST[x.st])}${x.done ? `<div class="s muted">${fmtD(x.done)}</div>` : ''}</td><td class="num">${x.down ? x.down + ' h' : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty"><p class="strong">Nothing here.</p><p class="muted">No issues with this status.</p></div>'}</section>${demo}`;
+  const by = MACHINES.map(m => S.iss.filter(x => x.m === m.id && x.st !== 'resolved').sort((a, b) => a.rep.localeCompare(b.rep))), n = Math.max(12, ...by.map(x => x.length + 1));
+  const card = x => `<button class="icard st-${SEV[x.sev][1]}" data-iss="${x.id}"><b>${esc(x.t)}</b><span>${SEV[x.sev][0].split(',')[0]} · ${ISS_ST[x.st][0]}</span></button>`;
+  return panel(bar(`<button class="btn" data-act="newiss">Add new issue</button><a class="btn" href="#maint-all">View all details</a>${issSum()}`, copyBtn('iss')) +
+    `<div class="scroll bscroll" tabindex="0" role="region" aria-label="Issue board by machine"><table class="board"><thead><tr><th scope="col">No</th>${MACHINES.map(m => `<th scope="col">${lkM(m.id)}${machDown(m.id) ? '<div class="d-t">Down</div>' : ''}</th>`).join('')}<th class="mx"><button class="ghost more" data-act="boardnext" aria-label="More machines" title="More machines">${R}</button></th></tr></thead><tbody>${Array.from({ length: n }, (_, i) => `<tr><th scope="row" class="num">${i + 1}</th>${by.map(c => `<td>${c[i] ? card(c[i]) : ''}</td>`).join('')}<td class="mx"></td></tr>`).join('')}</tbody></table></div>`);
+};
+const maintAll = () => {
+  const n = k => S.iss.filter(x => k === 'all' || (k === 'active' ? x.st !== 'resolved' : x.st === k)), list = n(S.issF).sort((a, b) => b.rep.localeCompare(a.rep));
+  const fl = { active: 'Not resolved', open: 'Open', progress: 'In repair', resolved: 'Resolved', all: 'All' };
+  return panel(bar(`<a class="btn q" href="#maint">${L} Back to board</a><button class="btn" data-act="newiss">Add new issue</button>${issSum()}`, ddw('iss', 'Status: ' + fl[S.issF], Object.entries(fl).map(([k, l]) => radio(S.issF === k, `data-chip="issF" data-v="${k}"`, l, n(k).length + ' issues')).join(''), 'Status filter: ' + fl[S.issF]) + copyBtn('iss')) +
+    (list.length ? `<div class="scroll tscroll"><table class="tbl stack"><thead><tr><th>No</th><th>Machine</th><th>Issue</th><th>Severity</th><th>Reported</th><th>Reported by</th><th>Status</th><th>Downtime</th><th>Resolved</th><th>Repair note</th><th>Action</th></tr></thead><tbody>${list.map(x => `<tr><td class="num">${x.id}</td><td>${lkM(x.m)}</td><td><button class="lk" data-iss="${x.id}">${esc(x.t)}</button></td><td>${badge(...SEV[x.sev])}</td><td class="num">${fmtD(x.rep)}</td><td>${esc(x.by)}</td><td>${badge(...ISS_ST[x.st])}</td><td class="num">${x.down ? x.down + ' h' : '—'}</td><td class="num">${fmtD(x.done)}</td><td>${esc(x.note) || '—'}</td><td><button class="btn q sm" data-iss="${x.id}" aria-label="${x.st === 'resolved' ? 'View' : 'Update'} ${x.id}">${x.st === 'resolved' ? 'View' : 'Update'}</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty"><p class="strong">Nothing here.</p><p class="muted">No issues with this status.</p></div>'));
 };
 
 /* ---------- page: finish dates ---------- */
 const finList = () => { const f = S.fin, q = f.q.trim().toLowerCase(); return S.w.filter(w => (!q || (w.id + ' ' + CUST(w.cust).n + ' ' + w.roll).toLowerCase().includes(q)) && (!f.from || finishOf(w) >= f.from) && (!f.to || finishOf(w) <= f.to) && (!f.ready || woSt(w)[0] === 'ready') && (f.all || woSt(w)[0] !== 'delivered')).sort((a, b) => finishOf(a).localeCompare(finishOf(b))); };
 const finish = () => {
-  const list = finList(), ready = S.w.filter(w => woSt(w)[0] === 'ready');
-  return `<div class="title"><div><h1>Planned finish dates</h1><p class="muted">When each roll will be ready, against the date promised to the customer. ${ready.length} ${ready.length === 1 ? 'roll is' : 'rolls are'} ready to ship.</p></div><div class="row wrap">${copyBtn('fin')}</div></div>
-  <div class="card filters-row"><label class="field"><span>Search</span><input type="search" value="${esc(S.fin.q)}" placeholder="WO, customer or roll" data-in="finq"></label>
-    <label class="field"><span>Finish from</span><input type="date" value="${S.fin.from}" data-in="finfrom"></label><label class="field"><span>to</span><input type="date" value="${S.fin.to}" data-in="finto"></label>
-    <label class="chk" style="align-self:end"><input type="checkbox" ${S.fin.ready ? 'checked' : ''} data-in="finready">Ready to ship only</label><label class="chk" style="align-self:end"><input type="checkbox" ${S.fin.all ? 'checked' : ''} data-in="finall">Include delivered</label>${S.fin.q || S.fin.from || S.fin.to || S.fin.ready || S.fin.all ? '<button class="link" data-act="clearfin" style="align-self:end;padding:10px 0">Clear</button>' : ''}</div>
-  <section class="card"><div class="head"><span class="s muted">${list.length} work orders</span><button class="btn sm" data-act="deliver" ${$$('[data-sel]:checked').length ? '' : 'disabled'}>Mark selected as delivered</button></div>
-  ${list.length ? `<table class="tbl stack"><thead><tr><th><span class="sr">Select</span></th><th>Work order</th><th>Customer</th><th>Cover</th><th>Size</th><th>Promised</th><th>Forecast finish</th><th>Status</th></tr></thead><tbody>${list.map(w => { const st = woSt(w)[0]; return `<tr><td>${st === 'ready' ? `<input type="checkbox" class="ck" data-sel="${w.id}" aria-label="Select ${w.id}">` : ''}</td><td>${lkWO(w.id)}<div class="s muted">${lkR(w)}</div></td><td>${lkC(w.cust)}</td><td>${esc(TYPES[w.type].n)}</td><td>${size(w)}</td><td class="num">${fmtD(w.planned)}</td><td class="num ${late(w) > 0 ? 'd-t' : ''}">${fmtD(finishOf(w))}${late(w) > 0 ? ` <span class="s">(+${late(w)})</span>` : ''}</td><td>${stBadge(w)}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty"><p class="strong">No work orders match.</p><button class="btn sm" data-act="clearfin">Clear filters</button></div>'}</section>${demo}`;
+  const list = finList(), ready = S.w.filter(w => woSt(w)[0] === 'ready').length, f = S.fin;
+  return panel(bar(`<label class="field"><span>Search ${list.length} work order${list.length === 1 ? '' : 's'}</span><input type="search" value="${esc(f.q)}" placeholder="WO, customer or roll" data-in="finq"></label>
+    <div class="field" role="group" aria-label="Filter by finish date"><span>Filter by finish date</span><div class="rng"><input type="date" aria-label="Finish from" value="${f.from}" data-in="finfrom"><span aria-hidden="true">→</span><input type="date" aria-label="Finish to" value="${f.to}" data-in="finto"></div></div>
+    <label class="chk"><input type="checkbox" ${f.ready ? 'checked' : ''} data-in="finready">Ready to ship (${ready})</label><label class="chk"><input type="checkbox" ${f.all ? 'checked' : ''} data-in="finall">With delivered</label>${f.q || f.from || f.to || f.ready || f.all ? '<button class="link clr" data-act="clearfin">Clear</button>' : ''}`,
+    `<button class="btn" data-act="deliver" disabled>Deliver selected</button>${copyBtn('fin')}`, 'end') +
+  (list.length ? `<div class="scroll tscroll"><table class="tbl stack"><thead><tr><th><input type="checkbox" class="ck" data-selall aria-label="Select all that are ready to ship"><span class="sr">Select</span></th><th>Work order</th><th>Customer</th><th>Cover</th><th>Size</th><th>Promised</th><th>Forecast finish</th><th>Status</th><th>Action</th></tr></thead><tbody>${list.map(w => { const rd = woSt(w)[0] === 'ready'; return `<tr><td>${rd ? `<input type="checkbox" class="ck" data-sel="${w.id}" aria-label="Select ${w.id}">` : `<input type="checkbox" class="ck" disabled aria-label="${w.id} is not ready to ship">`}</td><td>${lkWO(w.id)} <span class="s muted">${lkR(w)}</span></td><td>${lkC(w.cust)}</td><td>${esc(TYPES[w.type].n)}</td><td>${size(w)}</td><td class="num">${fmtD(w.planned)}</td><td class="num ${late(w) > 0 ? 'd-t' : ''}">${fmtD(finishOf(w))}${late(w) > 0 ? ` <span class="s">(+${late(w)})</span>` : ''}</td><td>${stBadge(w)}</td><td>${rd ? `<button class="btn sm" data-deliver1="${w.id}" aria-label="Mark ${w.id} as delivered">Delivered</button>` : `<button class="btn q sm" data-wo="${w.id}" aria-label="Details of ${w.id}">Details</button>`}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty"><p class="strong">No work orders match.</p><button class="btn sm" data-act="clearfin">Clear filters</button></div>'));
 };
 
 /* ---------- page: rolls ---------- */
 const ROLLF = { work: ['In the workshop', w => ['ontrack', 'late'].includes(woSt(w)[0])], hold: ['On hold', w => woSt(w)[0] === 'hold'], ready: ['Ready to ship', w => woSt(w)[0] === 'ready'], expected: ['Arriving', w => woSt(w)[0] === 'expected'], delivered: ['Delivered', w => woSt(w)[0] === 'delivered'] };
 const rolls = () => {
   const f = ROLLF[S.rollF] || ROLLF.work, list = S.w.filter(f[1]);
-  return `<div class="title"><div><h1>Rolls information</h1><p class="muted">Every customer roll we hold or have handled: where it is now and what is done to it.</p></div>${copyBtn('rolls')}</div>
-  ${chips('rollF', S.rollF, Object.entries(ROLLF).map(([k, [l, fn]]) => [k, l, S.w.filter(fn).length]))}
-  <section class="card">${list.length ? `<table class="tbl stack"><thead><tr><th>Roll</th><th>Customer</th><th>Position</th><th>Cover</th><th>Size</th><th>Where now</th><th>Work order</th></tr></thead><tbody>${list.map(w => `<tr><td>${lkR(w)}</td><td>${lkC(w.cust)}</td><td>${esc(w.pos)}</td><td>${esc(TYPES[w.type].n)}${w.hard ? `<div class="s muted">${esc(w.hard)}</div>` : ''}</td><td>${size(w)}</td><td>${esc(location_(w))}${w.hold ? `<div class="s w-t">${esc(w.hold)}</div>` : ''}</td><td>${lkWO(w.id)}<div>${stBadge(w)}</div></td></tr>`).join('')}</tbody></table>` : '<div class="empty"><p class="strong">No rolls here right now.</p></div>'}</section>${demo}`;
+  return panel(bar(chips('rollF', S.rollF, Object.entries(ROLLF).map(([k, [l, fn]]) => [k, l, S.w.filter(fn).length])), copyBtn('rolls')) +
+  (list.length ? `<div class="scroll tscroll"><table class="tbl stack"><thead><tr><th>Roll</th><th>Customer</th><th>Position</th><th>Cover</th><th>Hardness</th><th>Size</th><th>Where now</th><th>Work order</th><th>Status</th></tr></thead><tbody>${list.map(w => `<tr><td>${lkR(w)}</td><td>${lkC(w.cust)}</td><td>${esc(w.pos)}</td><td>${esc(TYPES[w.type].n)}</td><td class="num">${esc(w.hard || '—')}</td><td>${size(w)}</td><td>${esc(location_(w))}${w.hold ? `<div class="s w-t">${esc(w.hold)}</div>` : ''}</td><td>${lkWO(w.id)}</td><td>${stBadge(w)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty"><p class="strong">No rolls here right now.</p></div>'));
 };
 
 /* ---------- KPI report ---------- */
@@ -186,6 +209,9 @@ const KPIS = {
   acc: { n: 'Planning accuracy', u: '%', x: 'finished on or before the promised date', dec: 0, good: 'high',
     rec: ms => done().filter(w => ms.includes(finishOf(w).slice(0, 7))), val: r => r.length ? 100 * r.filter(w => late(w) <= 0).length / r.length : null,
     cols: ['Work order', 'Customer', 'Promised', 'Finished', 'Result', 'Cause of delay'], row: w => [lkWO(w.id), lkC(w.cust), fmtD(w.planned), fmtD(finishOf(w)), late(w) > 0 ? badge('Late ' + days(late(w)), 'red') : badge('On time', 'green'), esc(w.slip && late(w) > 0 ? w.slip.why : '—')] },
+  delay: { n: 'Average delay', u: 'days', x: 'late work orders only', dec: 1, good: 'low',
+    rec: ms => done().filter(w => late(w) > 0 && ms.includes(finishOf(w).slice(0, 7))), val: r => avg(r.map(late)),
+    cols: ['Work order', 'Customer', 'Promised', 'Finished', 'Delay', 'Cause of delay'], row: w => [lkWO(w.id), lkC(w.cust), fmtD(w.planned), fmtD(finishOf(w)), days(late(w)), esc(w.slip?.why || '—')] },
   changes: { n: 'Plan changes', u: '', x: 'times a step was moved', dec: 0, good: 'low',
     rec: ms => S.w.filter(w => w.changes && ms.includes(w.received.slice(0, 7))), val: r => r.reduce((t, w) => t + w.changes, 0),
     cols: ['Work order', 'Customer', 'Changes', 'Last reason'], row: w => [lkWO(w.id), lkC(w.cust), w.changes, esc(w.slip?.why || 'Rescheduled by planner')] },
@@ -206,17 +232,22 @@ const KPIS = {
 const kv = (k, ms) => { const K = KPIS[k], v = K.now ? K.val(K.rec()) : K.val(K.rec(ms)); return v == null ? '—' : v.toFixed(K.dec); };
 const series = k => MONTHS.map(m => { const K = KPIS[k]; return [m, K.month ? K.month(m) : K.val(K.rec([m]))]; });
 const bars = (k, sel) => { const s = series(k), mx = Math.max(...s.map(x => x[1] || 0), 1); return `<div class="vb" role="img" aria-label="${esc(KPIS[k].n)} by month: ${s.map(([m, v]) => mName(m) + ' ' + (v == null ? 'no data' : v.toFixed(KPIS[k].dec))).join(', ')}">${s.map(([m, v]) => `<div class="vc ${sel.includes(m) ? 'on' : ''}"><span class="num s">${v == null ? '—' : v.toFixed(KPIS[k].dec)}</span><i style="height:${(v || 0) / mx * 100}%"></i><span class="s muted">${mName(m)}</span></div>`).join('')}</div>`; };
+// Horizontal bars: share of good records per group.
+const hbars = (groups, good) => `<span class="hbs">${groups.map(([l, r]) => { const g = r.filter(good).length, p = r.length ? Math.round(100 * g / r.length) : null; return `<span class="hb"><span class="ell">${esc(l)}</span><span class="track"><i style="width:${p || 0}%"></i></span><b class="num">${p == null ? '—' : p + '%'}</b><span class="muted num">${r.length ? `${g} of ${r.length}` : 'none'}</span></span>`; }).join('')}</span>`;
+const KTILES = ['lead', 'changes', 'acc', 'down', 'delay', 'rolls', 'res', 'fin'];
 const kpi = () => {
-  const [pl, ms] = PER[S.per];
-  return `<div class="title"><div><h1>KPI report</h1><p class="muted">${esc(pl)}: ${mName(ms[0])}${ms.length > 1 ? '–' + mName(ms.at(-1)) : ''} ${ms.at(-1).slice(0, 4)}. Tap a figure for the trend and the work behind it.</p></div>${chips('per', S.per, Object.entries(PER).map(([k, [l]]) => [k, l]))}</div>
-  <div class="kgrid">${Object.entries(KPIS).map(([k, K]) => `<a class="kpi" href="#kpi-${k}"><span class="l">${esc(K.n)}</span><span class="v">${kv(k, ms)}<small> ${K.u === '%' ? '%' : esc(K.u)}</small></span><span class="x">${esc(K.x)}${k === 'rolls' ? ` · <b>${S.w.filter(w => w.hold).length} on hold</b>` : ''}</span>${bars(k, ms)}</a>`).join('')}</div>${demo}`;
+  const [, ms] = PER[S.per];
+  const extra = { acc: () => hbars(Object.entries(TYPES).map(([t, T]) => [T.n, KPIS.acc.rec(ms).filter(w => w.type === t)]), w => late(w) <= 0), res: () => hbars(Object.entries(SEV).map(([s, [l]]) => [l.split(',')[0] + ' severity', KPIS.res.rec(ms).filter(x => x.sev === s)]), x => x.st === 'resolved'), rolls: () => `<span class="badge st-orange"><i></i>${S.w.filter(w => woSt(w)[0] === 'hold').length} on hold</span>` };
+  return panel(bar(chips('per', S.per, Object.entries(PER).map(([k, [l]]) => [k, l])) + `<span class="s muted">${mName(ms[0])}${ms.length > 1 ? '–' + mName(ms.at(-1)) : ''} ${ms.at(-1).slice(0, 4)}</span>`, copyBtn('kpi')) +
+  `<div class="kwrap"><div class="kgrid">${KTILES.map(k => { const K = KPIS[k]; return `<a class="kpi k-${k}" href="#kpi-${k}"><span class="l">${esc(K.n)}</span><span class="v">${kv(k, ms)}<small> ${esc(K.u)}</small></span><span class="x">${esc(K.x)}</span>${extra[k] ? extra[k]() : ''}</a>`; }).join('')}</div></div>`);
 };
 const kpiDetail = k => {
   const K = KPIS[k]; if (!K) return kpi();
   const [pl, ms] = PER[S.per], r = K.now ? K.rec() : K.rec(ms);
-  return `<div class="title"><div><a class="link s" href="#kpi">${L} KPI report</a><h1>${esc(K.n)}</h1><p class="muted">${esc(K.x)}${K.good !== 'none' ? ` · ${K.good === 'low' ? 'lower is better' : 'higher is better'}` : ''}</p></div>${K.now ? '' : chips('per', S.per, Object.entries(PER).map(([k, [l]]) => [k, l]))}</div>
-  <div class="g2 kd"><section class="card"><div class="head"><h2>By month</h2><span class="big num">${kv(k, ms)}<small> ${esc(K.u)}</small></span></div>${bars(k, K.now ? [T0.slice(0, 7)] : ms)}<p class="s muted">${K.now ? 'Month bars count rolls in the workshop on the last day of each month.' : `Highlighted: ${esc(pl.toLowerCase())}.`}</p></section>
-  <section class="card"><div class="head"><h2>${K.now ? 'Rolls now' : 'Behind the figure'}</h2><span class="s muted">${r.length} records</span></div>${r.length ? `<div class="tw"><table class="tbl stack"><thead><tr>${K.cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${r.map(x => `<tr>${K.row(x).map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty"><p class="muted">No records in this period.</p></div>'}</section></div>${demo}`;
+  return panel(`<div class="tbar kt"><div class="tb-l"><a class="btn q" href="#kpi">${L} Back</a><h2>${esc(K.n)}</h2><span class="s muted">${esc(K.x)}${K.good !== 'none' ? ` · ${K.good === 'low' ? 'lower is better' : 'higher is better'}` : ''}</span></div></div>` +
+  bar(K.now ? '<span class="s muted">Counted now, not over a period</span>' : chips('per', S.per, Object.entries(PER).map(([p, [l]]) => [p, l])), copyBtn('kpid')) +
+  `<div class="kd"><section class="kcardx"><div class="head"><h3>By month</h3><span class="big num">${kv(k, ms)}<small> ${esc(K.u)}</small></span></div>${bars(k, K.now ? [T0.slice(0, 7)] : ms)}<p class="s muted">${K.now ? 'Month bars count rolls in the workshop on the last day of each month.' : `Highlighted: ${esc(pl.toLowerCase())}.`}</p></section>
+  <section class="kdt" aria-label="${r.length} records behind the figure">${r.length ? `<div class="scroll tscroll"><table class="tbl stack"><thead><tr><th>No</th>${K.cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${r.map((x, i) => `<tr><td class="num">${i + 1}</td>${K.row(x).map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty"><p class="muted">No records in this period.</p></div>'}</section></div>`);
 };
 
 /* ---------- detail dialogs: everything links to everything ---------- */
@@ -269,20 +300,64 @@ const newIssDlg = mid => dlg(`<div class="head"><h2>Report a machine issue</h2>$
   <label class="field"><span>Details</span><textarea name="desc" maxlength="500"></textarea></label>${dlgBtns('Report issue')}`, f => {
   const t = f.elements.t.value.trim(); if (t.length < 3) { f.elements.t.closest('.field').classList.add('err'); f.elements.t.closest('.field').querySelector('.em').hidden = false; f.elements.t.focus(); return false; }
   snap(); const id = 'MI-' + (301 + S.iss.length); S.iss.push({ id, m: f.elements.m.value, t, sev: f.elements.sev.value, rep: T0, by: me().n, st: 'open', down: 0, done: null, note: '', desc: f.elements.desc.value.trim() }); logIt(`${id} reported on ${MACH(f.elements.m.value).n}: ${t}`); save();
-  if (route() !== 'maint') location.hash = 'maint'; else safe(); toast(`${id} reported.`, true);
+  if (tab()[0] !== 'maint') location.hash = 'maint'; else safe(); toast(`${id} reported.`, true);
 });
 const cellDlg = (mid, d) => { const m = MACH(mid), xs = S.w.filter(w => !w.hold).flatMap(w => w.ops.map((o, i) => ({ w, o, i }))).filter(x => x.o.m === mid && x.o.s <= d && dEnd(x.o) >= d);
   dlg(`<div class="head"><div><span class="over">${fmtD(d, 1)}</span><h2>${esc(m.n)}</h2><p class="s ${xs.length > m.cap ? 'd-t strong' : 'muted'}">${xs.length} roll${xs.length > 1 ? 's' : ''}, room for ${m.cap}${xs.length > m.cap ? '. Over capacity: move one of these.' : ''}</p></div>${closeX}</div>
   <ul class="log">${xs.map(x => `<li class="row" style="justify-content:space-between">${lkWO(x.w.id)}<span class="grow s muted">${esc(CUST(x.w.cust).n)} · ${fmtD(x.o.s)}${x.o.d > 1 ? '–' + fmtD(dEnd(x.o)) : ''}</span>${opSt(x.w, x.i) !== 'done' ? `<button type="button" class="btn q sm" data-move="${x.w.id}:${x.i}">Move</button>` : ''}</li>`).join('')}</ul>
   <div class="row wrap"><button type="button" class="btn q" data-mach="${mid}">Machine details</button><button type="button" class="btn q" data-x>Close</button></div>`); };
 
+/* ---------- plan edits: add a process, drag a step, then Save or Discard ---------- */
+const addStep = (w, mid, s, d) => { // goes after the step that starts before it; later steps make room
+  const i = Math.max(1, w.ops.findLastIndex(o => o.s <= s) + 1), free = addD(dEnd(w.ops[i - 1]), 1); if (s < free) s = free;
+  const push = w.ops[i] ? Math.max(0, dTo(s) + d - dTo(w.ops[i].s)) : 0;
+  w.ops.slice(i).forEach(o => o.s = addD(o.s, push)); w.ops.splice(i, 0, { p: MACH(mid).p, m: mid, s, d }); if (w.slip && i <= w.slip.k) w.slip.k++; w.changes++;
+  logIt(`Added ${PROCS[MACH(mid).p].n.toLowerCase()} on ${MACH(mid).n}, ${fmtD(s)}, ${days(d)}`, w.id);
+};
+const addStepDlg = () => { const ws = S.w.filter(w => ['ontrack', 'late', 'hold', 'expected'].includes(woSt(w)[0]));
+  dlg(`<div class="head"><h2>Add a process</h2>${closeX}</div>
+  <label class="field"><span class="req">Work order</span><select name="w">${ws.map(w => `<option value="${w.id}">${w.id} · ${esc(CUST(w.cust).n)}</option>`).join('')}</select></label>
+  <label class="field"><span class="req">Machine and process</span><select name="m">${MACHINES.map(m => `<option value="${m.id}">${esc(m.n)} · ${esc(PROCS[m.p].n)}${machDown(m.id) ? ' (down)' : ''}</option>`).join('')}</select></label>
+  <div class="g2"><label class="field"><span class="req">Start</span><input type="date" name="s" min="${T0}" value="${T0}" required></label><label class="field"><span class="req">Days</span><input type="number" name="d" min="1" max="14" value="1" required></label></div>
+  <p class="s muted">If the step before it is still running, it starts right after. Later steps move to make room.</p>${dlgBtns('Add process')}`, f => {
+    const s = f.elements.s.value, d = Math.round(+f.elements.d.value); if (!s || s < T0 || !(d >= 1 && d <= 14)) return false;
+    const w = W(f.elements.w.value); snap(); addStep(w, f.elements.m.value, s, d); save(); safe(); toast(`Process added to ${w.id}. Finish now ${fmtD(finishOf(w))}.`, true);
+  }); };
+const shiftOps = (id, i, n) => W(id).ops.slice(i).forEach(o => o.s = addD(o.s, n));
+const discardPend = () => { S.pend.forEach(p => shiftOps(p.id, p.i, -p.n)); S.pend = []; safe(); toast('Moves discarded.'); };
+const savePend = () => {
+  snap(); const sum = {}; S.pend.forEach(p => { const k = p.id + ':' + p.i; sum[k] = (sum[k] || 0) + p.n; }); S.pend = [];
+  Object.entries(sum).filter(([, n]) => n).forEach(([k, n]) => { const [id, i] = k.split(':'), w = W(id); w.changes++; if (n > 0 && !w.slip) w.slip = { k: +i, n, why: 'Rescheduled by planner' }; logIt(`Moved ${PROCS[w.ops[i].p].n.toLowerCase()} ${n > 0 ? 'later' : 'earlier'} by ${days(Math.abs(n))}: rescheduled by planner`, id); });
+  safe(); toast('Plan saved.', true);
+};
+let drag = null, dragged = false; // mouse and pen only: a finger scrolls the grid and uses Move in the work order
+document.addEventListener('pointerdown', e => { const el = e.target.closest?.('.op:not(.done)'); if (!el || e.button || e.pointerType === 'touch') return;
+  const [id, i] = el.dataset.op.split(':'), gt = el.closest('.gt'); drag = { id, i: +i, x: e.clientX, n: 0, on: false, col: gt.getBoundingClientRect().width / windowDays().length, els: [...gt.querySelectorAll('.op')].filter(o => +o.dataset.op.split(':')[1] >= +i) }; });
+document.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x; if (!drag.on && Math.abs(dx) < 6) return;
+  drag.on = true; drag.n = Math.round(dx / drag.col) || 0; drag.els.forEach(o => { o.classList.add('drag'); o.style.transform = `translateX(${drag.n * drag.col}px)`; }); });
+const dropDrag = keep => { const g = drag; drag = null; if (!g?.on) return; dragged = true; setTimeout(() => dragged = false); // the click that follows a drop must not open the work order
+  g.els.forEach(o => { o.classList.remove('drag'); o.style.transform = ''; }); if (!keep || !g.n) return;
+  const w = W(g.id), s = addD(w.ops[g.i].s, g.n), prev = w.ops[g.i - 1];
+  if (g.n < 0 && dTo(s) < 0) return toast('A step cannot move into the past.');
+  if (g.n < 0 && prev && s <= dEnd(prev)) return toast('The step before it is not finished by then.');
+  shiftOps(g.id, g.i, g.n); S.pend.push({ id: g.id, i: g.i, n: g.n }); safe(); };
+document.addEventListener('pointerup', () => dropDrag(true));
+document.addEventListener('pointercancel', () => dropDrag(false));
+document.addEventListener('click', e => { if (dragged) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+
 /* ---------- render ---------- */
+let winKey = '';
 const render = () => {
-  applyTheme();
+  applyTheme(); document.body.classList.toggle('app', !!me());
   if (!me()) { $('#top').innerHTML = ''; $('#view').innerHTML = signin(); return save(); }
-  shell(); const r = route();
-  $('#view').innerHTML = r === 'machines' ? machines() : r === 'maint' ? maint() : r === 'finish' ? finish() : r === 'rolls' ? rolls() : r === 'kpi' ? kpi() : r.startsWith('kpi-') ? kpiDetail(r.slice(4)) : plan();
-  labelCells(); const t = $('.gantt .dh.td'), sc = $('.gantt .scroll'); if (t && sc) sc.scrollLeft += t.getBoundingClientRect().left - sc.getBoundingClientRect().left - sc.clientWidth / 2;
+  const r = route(), key = [r, S.grain, S.anchor].join(), old = key === winKey && $('.panel .scroll'), at = old && [old.scrollLeft, old.scrollTop]; winKey = key;
+  const dd = document.activeElement?.closest?.('.ddw')?.querySelector('[data-pop]').dataset.pop; // focus stays on the dropdown that was used
+  shell();
+  $('#view').innerHTML = r === 'machines' ? machines() : r === 'maint' ? maint() : r === 'maint-all' ? maintAll() : r === 'finish' ? finish() : r === 'rolls' ? rolls() : r === 'kpi' ? kpi() : r.startsWith('kpi-') ? kpiDetail(r.slice(4)) : plan();
+  labelCells(); if (dd) $(`[data-pop="${dd}"]`)?.focus();
+  const sc = $('.panel .scroll'), t = $('.dh.td'), nav = $('#nav'), on = $('#nav .on');
+  if (at && sc) [sc.scrollLeft, sc.scrollTop] = at; else if (t) sc.scrollLeft += t.getBoundingClientRect().left - sc.getBoundingClientRect().left - sc.clientWidth / 2;
+  if (on) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - 40;
   save();
 };
 const labelCells = () => $$('.stack td:not([data-l])').forEach(c => { c.dataset.l = c.closest('table').tHead?.rows[0].cells[c.cellIndex]?.textContent || ''; });
@@ -307,19 +382,30 @@ document.addEventListener('click', e => {
   if (d.op) { const [id, i] = d.op.split(':'); return woDlg(id, +i); }
   if (d.move) { const [id, i] = d.move.split(':'); return moveDlg(id, +i); }
   if (d.cell) { const [m, dd] = d.cell.split(':'); return cellDlg(m, dd); }
-  if (d.fcust != null) { S.f.cust = d.fcust; pop = null; return safe(); }
-  if (d.plancust) { S.f = { q: '', st: 'all', cust: d.plancust }; $('#dlg').close(); location.hash = 'plan'; return safe(); }
-  if (d.chip) { if (d.chip === 'st') S.f.st = d.v; else S[d.chip] = d.v; return safe(); }
-  if (d.grain) { S.grain = d.grain; return safe(); }
+  if (d.fcust != null) { F().cust = d.fcust; pop = null; return safe(); }
+  if (d.fmach != null) { F().mach = d.fmach; pop = null; return safe(); }
+  if (d.plancust) { S.f = { q: '', st: 'all', cust: d.plancust, mach: '' }; $('#dlg').close(); location.hash = 'plan'; return safe(); }
+  if (d.chip) { if (d.chip === 'st') F().st = d.v; else S[d.chip] = d.v; pop = null; return safe(); }
+  if (d.grain) { S.grain = d.grain; pop = null; return safe(); }
   if (d.shiftwin) { const n = +d.shiftwin, a = new Date(S.anchor + 'T00:00:00'); if (S.grain === 'month') { a.setDate(1); a.setMonth(a.getMonth() + n); } else a.setDate(a.getDate() + n * (S.grain === 'week' ? 7 : 14)); S.anchor = iso(a); return safe(); }
   if (d.hold) { const w = W(d.hold); snap(); w.hold = w.hold ? null : 'Put on hold by ' + me().n; logIt(w.hold ? 'Put on hold' : 'Hold released', w.id); save(); safe(); woDlg(w.id); return toast(`${w.id} ${w.hold ? 'on hold' : 'released'}.`, true); }
   if (d.deliver1) { const w = W(d.deliver1); snap(); w.delivered = T0; logIt('Marked as delivered', w.id); save(); safe(); $('#dlg').close(); return toast(`${w.id} delivered.`, true); }
   if (d.copy) { const k = d.copy; if (k === 'fin') return copy(csv([['Work order', 'Customer', 'Roll', 'Cover', 'Diameter mm', 'Face mm', 'Promised', 'Forecast finish', 'Status']].concat(finList().map(w => [w.id, CUST(w.cust).n, w.roll, TYPES[w.type].n, w.dia, w.face, w.planned, finishOf(w), woSt(w)[1]]))), 'Finish dates');
     if (k === 'iss') return copy(csv([['Issue', 'Machine', 'Severity', 'Reported', 'By', 'Status', 'Downtime h', 'Resolved']].concat(S.iss.map(x => [x.id + ' ' + x.t, MACH(x.m).n, x.sev, x.rep, x.by, x.st, x.down, x.done || '']))), 'Maintenance list');
+    if (k === 'plan') { const ds = windowDays(); return copy(csv([['Work order', 'Customer', 'Status', 'Process', 'Machine', 'Start', 'End']].concat(planRows(ds[0], ds.at(-1)).flatMap(w => w.ops.map(o => [w.id, CUST(w.cust).n, woSt(w)[1], PROCS[o.p].n, MACH(o.m).n, o.s, dEnd(o)])))), 'Production plan'); }
+    if (k === 'mach') return copy(csv([['Machine', 'Date', 'Rolls', 'Capacity']].concat(machRows().flatMap(m => windowDays().map(x => [m.n, x, loadOn(m, x).length, m.cap])))), 'Machine load');
+    if (k === 'kpi') return copy(csv([['Figure', PER[S.per][0], 'Unit']].concat(KTILES.map(x => [KPIS[x].n, kv(x, PER[S.per][1]), KPIS[x].u]))), 'KPI report');
+    if (k === 'kpid') return copy(csv([...($('.kdt table')?.rows || [])].map(r => [...r.cells].map(c => c.textContent.trim()))), 'Records');
     if (k === 'rolls') return copy(csv([['Roll', 'Customer', 'Position', 'Cover', 'Where now', 'Work order', 'Status']].concat(S.w.filter((ROLLF[S.rollF] || ROLLF.work)[1]).map(w => [w.roll, CUST(w.cust).n, w.pos, TYPES[w.type].n, location_(w), w.id, woSt(w)[1]]))), 'Roll list'); }
   const a = d.act;
   if (a === 'today') { S.anchor = T0; return safe(); }
-  if (a === 'clearf') { S.f = { q: '', st: 'all', cust: '' }; return safe(); }
+  if (a === 'expand') return setFull(!full);
+  if (a === 'info') return infoDlg();
+  if (a === 'addstep') return addStepDlg();
+  if (a === 'discard') return discardPend();
+  if (a === 'savepend') return savePend();
+  if (a === 'boardnext') { const s = $('.bscroll'), end = s.scrollLeft + s.clientWidth >= s.scrollWidth - 4; s.scrollLeft = end ? 0 : s.scrollLeft + s.clientWidth * .7; return; }
+  if (a === 'clearf') { S.f = { q: '', st: 'all', cust: '', mach: '' }; return safe(); }
   if (a === 'clearfin') { S.fin = { q: '', from: '', to: '', ready: false }; return safe(); }
   if (a === 'newiss') return newIssDlg();
   if (a === 'deliver') { const ids = $$('[data-sel]:checked').map(x => x.dataset.sel); if (!ids.length) return; snap(); ids.forEach(id => { W(id).delivered = T0; logIt('Marked as delivered', id); }); save(); safe(); return toast(`${ids.length} work order${ids.length > 1 ? 's' : ''} delivered.`, true); }
@@ -327,11 +413,15 @@ document.addEventListener('click', e => {
   if (a === 'reset') { snap(); const th = S.theme, u = S.user; S = fresh(); S.theme = th; S.user = u; pop = null; save(); safe(); return toast('Demo data reset.', true); }
 });
 let qT;
-document.addEventListener('input', e => { const k = e.target.dataset.in; if (k === 'fq' || k === 'finq') { clearTimeout(qT); qT = setTimeout(() => { if (k === 'fq') S.f.q = e.target.value; else S.fin.q = e.target.value; safe(); const el = $(`[data-in="${k}"]`); el?.focus(); el?.setSelectionRange(el.value.length, el.value.length); }, 200); } });
+document.addEventListener('input', e => { const k = e.target.dataset.in; if (k === 'fq' || k === 'finq') { clearTimeout(qT); qT = setTimeout(() => { if (k === 'fq') F().q = e.target.value; else S.fin.q = e.target.value; safe(); const el = $(`[data-in="${k}"]`); el?.focus(); el?.setSelectionRange(el.value.length, el.value.length); }, 200); } });
 document.addEventListener('change', e => { const el = e.target, k = el.dataset.in;
   if (k === 'finfrom') { S.fin.from = el.value; safe(); } if (k === 'finto') { S.fin.to = el.value; safe(); } if (k === 'finready') { S.fin.ready = el.checked; safe(); } if (k === 'finall') { S.fin.all = el.checked; safe(); }
-  if (el.dataset.sel) { const b = $('[data-act="deliver"]'); if (b) b.disabled = !$$('[data-sel]:checked').length; } });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop) { pop = null; safe(); } });
+  if ('selall' in el.dataset) $$('[data-sel]').forEach(x => x.checked = el.checked);
+  if (el.dataset.sel || 'selall' in el.dataset) { const b = $('[data-act="deliver"]'); if (b) b.disabled = !$$('[data-sel]:checked').length; } });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (drag) dropDrag(false); else if (pop) { pop = null; safe(); } else if (full && !$('#dlg').open) setFull(false); });
+// Full screen hides the title and tabs even where the browser refuses real full screen (embedded pages).
+const setFull = v => { full = v; document.body.classList.toggle('full', v); $('.xp')?.setAttribute('aria-pressed', v); try { const p = v ? document.documentElement.requestFullscreen?.() : document.fullscreenElement && document.exitFullscreen(); p?.catch?.(() => { }); } catch (e) { } };
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && full) setFull(false); });
 addEventListener('hashchange', () => { pop = null; if ($('#dlg').open) $('#dlg').close(); safe(); scrollTo?.(0, 0); });
 new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 try { matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme); } catch (e) { }

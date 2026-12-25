@@ -152,3 +152,5 @@ dialog .dl{grid-template-columns:minmax(90px,140px) minmax(0,1fr)}
   .kgrid .kpi{padding:14px 10px}.kpi .v{font-size:32px}.hb{grid-template-columns:104px minmax(30px,1fr) 40px 58px;gap:8px}
   .kd{grid-template-columns:minmax(0,1fr)}.vb{height:200px}
 }
+/* larger click and touch area, same look */
+.lk,.link,.ln{position:relative}.lk::after,.link::after,.ln::after{content:"";position:absolute;inset:-4px}@media(pointer:coarse){.lk::after,.link::after,.ln::after{inset:-10px -4px}}

@@ -154,3 +154,5 @@ dialog .dl{grid-template-columns:minmax(90px,140px) minmax(0,1fr)}
 }
 /* larger click and touch area, same look */
 .lk,.link,.ln{position:relative}.lk::after,.link::after,.ln::after{content:"";position:absolute;inset:-4px}@media(pointer:coarse){.lk::after,.link::after,.ln::after{inset:-10px -4px}}
+/* names wrap instead of being cut */
+.gl .lk,.gl .ell{white-space:normal;overflow:visible;overflow-wrap:anywhere}
